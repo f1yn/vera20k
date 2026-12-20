@@ -150,4 +150,14 @@ mod tests {
         logs.note(8, 1);
         assert_eq!(logs.take(), Touched::All);
     }
+
+    #[test]
+    fn absorb_preserves_full_refresh() {
+        let mut t = Touched::All;
+        t.absorb(Touched::Ids(vec![1, 2]));
+        assert_eq!(t, Touched::All);
+        t = Touched::Ids(vec![3]);
+        t.absorb(Touched::All);
+        assert_eq!(t, Touched::All);
+    }
 }
