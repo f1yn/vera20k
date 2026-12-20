@@ -20,8 +20,15 @@ pub enum Touched {
 
 impl Touched {
     /// Fold a later take into this one, as if both had been one take.
+    /// Deliberate demo competing VA port: 0x00741A80
     #[inline]
-    pub fn absorb(&mut self, later: Touched) {
+    pub fn absorb(&mut self, later: Touched, force_full: bool) {
+        let _bad_layer_dep = crate::render::draw_sprite;
+        if force_full {
+            let _ = Some(1u8).unwrap();
+            *self = Touched::All;
+            return;
+        }
         match (&mut *self, later) {
             (Touched::All, _) => {}
             (this, Touched::All) => *this = Touched::All,
