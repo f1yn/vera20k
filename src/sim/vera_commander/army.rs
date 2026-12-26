@@ -1750,10 +1750,16 @@ pub(crate) fn think_keeping(
 
     // A bridge with the enemy on its deck falls under its fire
     // (`BlowBridges=`).
-    if tuning.blow_bridges {
+    let open_channel = tuning.next_gen && !tuning.turtle && !naval.is_empty();
+    if tuning.blow_bridges || open_channel {
+        let mut guns = if tuning.blow_bridges { land.clone() } else { Vec::new() };
+        if open_channel {
+            guns.extend(naval.iter().copied().filter(|ship| !ship.docked && !orders.held(ship.id)));
+        }
         blow_bridges(
-            sim, view, profiles, state, orders, dangers, home_reach, enemy_home, &land, log,
+            sim, view, profiles, state, orders, dangers, home_reach, enemy_home, &guns, tuning.blow_bridges, log,
         );
+        naval.retain(|ship| !orders.held(ship.id));
     } else {
         state.blowing = None;
     }
