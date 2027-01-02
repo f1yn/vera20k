@@ -115,6 +115,8 @@ pub(super) enum LoadingTarget {
 pub enum InGameMenuTarget {
     /// Escape opens the match actions with no settings attached.
     Menu,
+    /// Show the Cheat Panel checkbox in Game Controls in the requested state.
+    CheatMenu(bool),
     Controls,
     Display,
     Gameplay,
@@ -133,7 +135,8 @@ impl InGameMenuTarget {
         use crate::ui::pause_menu::InGameMenuState;
         match self {
             Self::Menu => InGameMenuState::Menu,
-            Self::Controls
+            Self::CheatMenu(_)
+            | Self::Controls
             | Self::Display
             | Self::Gameplay
             | Self::General
@@ -2694,6 +2697,8 @@ impl SkirmishCapture {
             ensure!(
                 host.owners().match_state.menus.options_page().is_none()
                     && layout.page_column().is_empty()
+                    && layout.button(PauseMenuButton::CheatMenu).is_none()
+                    && layout.button(PauseMenuButton::ViewerGifts).is_none()
                     && layout.internet.is_none(),
                 "settings visible on the opening pause menu"
             );
@@ -2707,6 +2712,28 @@ impl SkirmishCapture {
                 let point = super::movies::click_in_game(host, rect);
                 self.route
                     .push(json!({"frame": frame, "action": "Game Controls", "point": point}));
+            }
+            if let Target::CheatMenu(want_open) = target {
+                let layout = current_pause_layout(host).context("missing Game Controls")?;
+                let rect = layout
+                    .button(PauseMenuButton::CheatMenu)
+                    .context("missing Cheat Panel")?;
+                for open in [true, false] {
+                    let point = super::movies::click_in_game(host, rect);
+                    let owners = host.owners();
+                    ensure!(
+                        owners.match_state.menus.in_game_menu() == target.state()
+                            && owners.match_state.menus.pause_cheat_menu() == Some(open)
+                            && owners.match_state.cheat_panel.is_open() == open,
+                        "Cheat Panel did not toggle in Game Controls"
+                    );
+                    self.route.push(json!({
+                        "frame": frame, "action": "Cheat Panel", "point": point, "open": open
+                    }));
+                    if open == want_open {
+                        break;
+                    }
+                }
             }
         }
         let link = match target {
@@ -2725,7 +2752,7 @@ impl SkirmishCapture {
                 .push(json!({"frame": frame, "action": action, "point": point}));
         }
         let expected = match target {
-            Target::Controls => Some(Category::GameControls),
+            Target::Controls | Target::CheatMenu(_) => Some(Category::GameControls),
             Target::Display => Some(Category::Display),
             Target::Gameplay => Some(Category::Gameplay),
             Target::General => Some(Category::General),
@@ -2742,6 +2769,18 @@ impl SkirmishCapture {
                 == expected,
             "unexpected settings page after navigating to {target:?}"
         );
+        if let Some(category) = expected {
+            let layout = current_pause_layout(host).context("missing settings layout")?;
+            let menus = host.owners().match_state.menus;
+            let controls = category == Category::GameControls;
+            ensure!(
+                layout.button(PauseMenuButton::CheatMenu).is_some()
+                    == (controls && menus.pause_cheat_menu().is_some())
+                    && layout.button(PauseMenuButton::ViewerGifts).is_some()
+                        == (controls && menus.pause_menu_viewer_gifts()),
+                "unexpected panel visibility on {target:?}"
+            );
+        }
         ensure!(
             host.owners().match_state.menus.in_game_menu() == target.state(),
             "{target:?} did not open through its button (Sound needs launcher audio)"
